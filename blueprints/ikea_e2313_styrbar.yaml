@@ -1,34 +1,85 @@
 blueprint:
   name: IKEA STYRBAR E2313 — lampki z barwą i natężeniem (Zigbee2MQTT)
   description: >
-    Sterowanie dowolnymi lampkami, które w Home Assistant obsługują natężenie
-    i barwę, pilotem STYRBAR E2313 spiętym przez Zigbee2MQTT.
-    Dotyczy to KAJPLATS i każdej innej lampki albo grupy z trybem
-    color_temp, hs, xy lub rgb. Akcje to zwykłe light.turn_on / light.turn_off.
+    Sterowanie lampkami, które w Home Assistant obsługują natężenie i barwę,
+    pilotem STYRBAR E2313 spiętym przez Zigbee2MQTT. Dotyczy KAJPLATS i każdej
+    innej lampki albo grupy z trybem color_temp, hs, xy lub rgb.
 
     Pilot nie publikuje encji akcji. Automatyzacja nasłuchuje wyzwalaczy
-    urządzenia MQTT typu action (payloady on, off, brightness_move_up,
-    brightness_move_down, brightness_stop, arrow_left_click, arrow_right_click).
+    urządzenia MQTT (on, off, brightness_move_up, brightness_move_down,
+    brightness_stop, arrow_left_click, arrow_right_click, a w trybie kilku
+    świateł także arrow_left_hold, arrow_left_release, arrow_right_hold
+    i arrow_right_release).
 
-    Krótkie kliknięcie ON włącza lampki, OFF je wyłącza.
-    Przytrzymanie ON podnosi natężenie, przytrzymanie OFF je obniża,
-    aż do puszczenia przycisku (brightness_stop).
+    Tryb jednego źródła zostawia dotychczasowe działanie. Krótkie kliknięcie
+    ON włącza lampki, OFF je wyłącza. Przytrzymanie ON podnosi natężenie,
+    przytrzymanie OFF je obniża, aż do puszczenia (brightness_stop).
     Prawy przycisk, gdy lampka ma i kolor, i temperaturę barwową, przełącza
     czerwony (HS 0/100) → biały ciepły (2600 K) → biały neutralny (3800 K).
-    Lewy i prawy przycisk zmieniają barwę tylko wtedy, gdy lampa wzorcowa jest już włączona.
-    Lewy przycisk przełącza niebieski, zielony, żółty, fioletowy, cyjan i magenta.
-    Kolejność lewego przycisku jest trzymana w input_number, bo część lampek
-    (w tym KAJPLATS) zgłasza nasycenie bliskie bieli i z samego odczytu
-    nie da się poznać, który kolor był poprzedni.
-    Sama temperatura barwowa albo sam kolor HS dostaje ten sam układ,
-    wyrażony w trybie, który lampka obsługuje.
-    Aktualna barwa prawego przycisku jest odczytywana ze wskazanej lampy wzorcowej.
+    Lewy i prawy przycisk zmieniają barwę tylko wtedy, gdy lampa wzorcowa
+    jest już włączona. Lewy przycisk przełącza niebieski, zielony, żółty,
+    fioletowy, cyjan i magenta. Kolejność lewego przycisku jest trzymana
+    w input_number, bo część lampek (w tym KAJPLATS) zgłasza nasycenie
+    bliskie bieli i z samego odczytu nie da się poznać, który kolor był
+    poprzedni.
+
+    Tryb kilku świateł steruje jednym, bieżącym źródłem z podanej listy.
+    ON, OFF i przytrzymanie natężenia dotyczą tylko tego źródła.
+    Krótkie kliknięcie lewej strzałki wybiera poprzednie źródło, prawej
+    następne. Wybrane źródło mruga: włączone na ułamek sekundy schodzi
+    o 20% jasności i wraca do stanu sprzed mrugnięcia, wyłączone na ten
+    sam czas zapala się na 20% i gaśnie. Przytrzymanie lewej strzałki
+    przechodzi po barwach lewego przycisku, a gdy helper koloru ma
+    maksimum co najmniej 8, dochodzą jeszcze pomarańcz, róż i limonka.
+    Przytrzymanie prawej przechodzi po ulubionych barwach prawego przycisku.
+    Puszczenie strzałki zatrzymuje zmianę barwy.
   domain: automation
   author: Paweł
   source_url: https://github.com/rotherpawel/homeassistant-components/blob/main/blueprints/ikea_e2313_styrbar.yaml
   homeassistant:
-    min_version: "2024.10.0"
+    min_version: "2025.2.0"
   input:
+    mode_choice:
+      name: Tryb
+      icon: mdi:layers
+      input:
+        control_mode:
+          name: Ile źródeł steruje pilot
+          description: >
+            Jedno źródło zachowuje dotychczasowe przyciski. Kilka świateł
+            przełącza źródło krótkim kliknięciem strzałki, a barwę zmienia
+            przytrzymaniem.
+          default: single
+          selector:
+            select:
+              mode: dropdown
+              options:
+                - label: Jedno źródło światła
+                  value: single
+                - label: Kilka świateł
+                  value: multi
+        light_sources:
+          name: Źródła światła
+          description: >
+            Tylko tryb kilku świateł. Kolejność na liście jest kolejnością
+            przełączania: lewo idzie wstecz, prawo do przodu. W trybie
+            jednego źródła zostaw puste.
+          default: []
+          selector:
+            entity:
+              domain: light
+              multiple: true
+        active_light_index:
+          name: Indeks aktywnego źródła
+          description: >
+            Tylko tryb kilku świateł. Osobny input_number, inny niż indeks
+            koloru lewego przycisku. Minimum 0, maksimum co najmniej liczba
+            źródeł minus 1, krok 1. Blueprint zapisuje w nim, które źródło
+            jest teraz sterowane. W trybie jednego źródła wskaż dowolny
+            input_number — nie jest wtedy zapisywany.
+          selector:
+            entity:
+              domain: input_number
     devices:
       name: Urządzenia
       icon: mdi:remote
@@ -47,8 +98,10 @@ blueprint:
         lights:
           name: Lampki
           description: >
-            Dowolne lampki, grupa, urządzenie albo obszar. Encje muszą obsługiwać
-            natężenie oraz barwę (temperaturę barwową, kolor, albo oba).
+            Tryb jednego źródła: lampki, grupa, urządzenie albo obszar.
+            Encje muszą obsługiwać natężenie oraz barwę. W trybie kilku
+            świateł to pole nie jest używane — i tak wskaż dowolną lampkę,
+            bo formularz go wymaga.
           selector:
             target:
               entity:
@@ -56,21 +109,24 @@ blueprint:
         color_light:
           name: Lampa wzorcowa barwy
           description: >
-            Encja, z której odczytywana jest aktualna barwa przed skokiem.
-            Wskaż grupę albo jedną z lampek objętych sterowaniem.
+            Tryb jednego źródła: encja, z której odczytywana jest aktualna
+            barwa przed skokiem prawego przycisku. W trybie kilku świateł
+            barwa jest czytana z aktywnego źródła, a to pole nie jest używane.
           selector:
             entity:
               domain: light
         left_color_index:
           name: Indeks koloru lewego przycisku
           description: >
-            Helper input_number od 0 do 5, krok 1. Blueprint zapisuje w nim,
-            który kolor lewego przycisku jest następny.
+            Helper input_number, krok 1. W trybie jednego źródła zakres 0–5.
+            W trybie kilku świateł ustaw maksimum na co najmniej 8, żeby
+            przytrzymanie lewej strzałki doszło też do pomarańczy, różu
+            i limonki. Blueprint zapisuje w nim, który kolor jest następny.
           selector:
             entity:
               domain: input_number
     dimming:
-      name: Natężenie
+      name: Tempo
       icon: mdi:brightness-6
       input:
         brightness_step:
@@ -85,7 +141,7 @@ blueprint:
               unit_of_measurement: "%"
               mode: slider
         step_interval:
-          name: Odstęp między krokami
+          name: Odstęp między krokami natężenia
           description: Co ile milisekund wykonywać kolejny skok, dopóki przycisk jest przytrzymany.
           default: 250
           selector:
@@ -95,16 +151,50 @@ blueprint:
               step: 50
               unit_of_measurement: ms
               mode: box
+        blink_ms:
+          name: Czas mrugnięcia przy zmianie źródła
+          description: >
+            Tylko tryb kilku świateł. Jak długo świecić ciszej (albo na 20%,
+            gdy źródło było zgaszone), zanim wróci poprzedni stan.
+          default: 200
+          selector:
+            number:
+              min: 50
+              max: 800
+              step: 10
+              unit_of_measurement: ms
+              mode: box
+        color_hold_interval:
+          name: Odstęp zmiany barwy przy przytrzymaniu
+          description: >
+            Tylko tryb kilku świateł. Co ile milisekund przejść do kolejnej
+            barwy, dopóki strzałka jest przytrzymana.
+          default: 700
+          selector:
+            number:
+              min: 200
+              max: 2000
+              step: 50
+              unit_of_measurement: ms
+              mode: box
 
 mode: restart
 max_exceeded: silent
 
+trigger_variables:
+  control_mode: !input control_mode
+
 variables:
   color_light: !input color_light
   left_color_index_entity: !input left_color_index
+  active_light_index_entity: !input active_light_index
+  light_sources: !input light_sources
   brightness_step: !input brightness_step
   step_interval_ms: !input step_interval
+  blink_ms: !input blink_ms
+  color_hold_ms: !input color_hold_interval
   max_steps: "{{ (100 / (brightness_step | float(10))) | round(0, 'ceil') | int + 1 }}"
+  max_color_steps: 24
 
 triggers:
   - trigger: device
@@ -149,55 +239,173 @@ triggers:
     type: action
     subtype: arrow_left_click
     id: color_left
+  - trigger: device
+    device_id: !input remote
+    domain: mqtt
+    type: action
+    subtype: arrow_left_hold
+    id: hold_left
+    enabled: "{{ control_mode == 'multi' }}"
+  - trigger: device
+    device_id: !input remote
+    domain: mqtt
+    type: action
+    subtype: arrow_right_hold
+    id: hold_right
+    enabled: "{{ control_mode == 'multi' }}"
+  - trigger: device
+    device_id: !input remote
+    domain: mqtt
+    type: action
+    subtype: arrow_left_release
+    id: arrow_release
+    enabled: "{{ control_mode == 'multi' }}"
+  - trigger: device
+    device_id: !input remote
+    domain: mqtt
+    type: action
+    subtype: arrow_right_release
+    id: arrow_release
+    enabled: "{{ control_mode == 'multi' }}"
 
 actions:
+  - variables:
+      blink_scene_id: "{{ 'styrbar_blink_' ~ this.entity_id.split('.')[1] }}"
+      active_light: >
+        {%- set src = light_sources if (light_sources is iterable and light_sources is not string) else ([light_sources] if light_sources else []) -%}
+        {%- set n = src | length -%}
+        {%- if n > 0 -%}
+        {{- src[(states(active_light_index_entity) | int(0)) % n] -}}
+        {%- endif -%}
+  - if:
+      - "{{ control_mode == 'multi' }}"
+      - "{{ states['scene.' ~ blink_scene_id] != none }}"
+    then:
+      - action: scene.turn_on
+        continue_on_error: true
+        target:
+          entity_id: "{{ 'scene.' ~ blink_scene_id }}"
+        data:
+          transition: 0
+      - action: scene.delete
+        continue_on_error: true
+        target:
+          entity_id: "{{ 'scene.' ~ blink_scene_id }}"
+
   - choose:
       - conditions:
           - condition: trigger
             id: "on"
         sequence:
-          - action: light.turn_on
-            target: !input lights
+          - if:
+              - "{{ control_mode == 'single' }}"
+            then:
+              - action: light.turn_on
+                target: !input lights
+            else:
+              - if:
+                  - "{{ active_light | length == 0 }}"
+                then:
+                  - stop: "W trybie kilku świateł wskaż źródła światła"
+                else:
+                  - action: light.turn_on
+                    target:
+                      entity_id: "{{ active_light }}"
 
       - conditions:
           - condition: trigger
             id: "off"
         sequence:
-          - action: light.turn_off
-            target: !input lights
+          - if:
+              - "{{ control_mode == 'single' }}"
+            then:
+              - action: light.turn_off
+                target: !input lights
+            else:
+              - if:
+                  - "{{ active_light | length == 0 }}"
+                then:
+                  - stop: "W trybie kilku świateł wskaż źródła światła"
+                else:
+                  - action: light.turn_off
+                    target:
+                      entity_id: "{{ active_light }}"
 
       - conditions:
           - condition: trigger
             id: dim_up
         sequence:
-          - repeat:
-              count: "{{ max_steps | int }}"
-              sequence:
-                - action: light.turn_on
-                  target: !input lights
-                  data:
-                    brightness_step_pct: "{{ brightness_step | int }}"
-                - delay:
-                    milliseconds: "{{ step_interval_ms | int }}"
+          - if:
+              - "{{ control_mode == 'single' }}"
+            then:
+              - repeat:
+                  count: "{{ max_steps | int }}"
+                  sequence:
+                    - action: light.turn_on
+                      target: !input lights
+                      data:
+                        brightness_step_pct: "{{ brightness_step | int }}"
+                    - delay:
+                        milliseconds: "{{ step_interval_ms | int }}"
+            else:
+              - if:
+                  - "{{ active_light | length == 0 }}"
+                then:
+                  - stop: "W trybie kilku świateł wskaż źródła światła"
+                else:
+                  - repeat:
+                      count: "{{ max_steps | int }}"
+                      sequence:
+                        - action: light.turn_on
+                          target:
+                            entity_id: "{{ active_light }}"
+                          data:
+                            brightness_step_pct: "{{ brightness_step | int }}"
+                        - delay:
+                            milliseconds: "{{ step_interval_ms | int }}"
 
       - conditions:
           - condition: trigger
             id: dim_down
         sequence:
-          - repeat:
-              count: "{{ max_steps | int }}"
-              sequence:
-                - if:
-                    - condition: template
-                      value_template: >
-                        {{ is_state(color_light, 'on') }}
-                  then:
-                    - action: light.turn_on
-                      target: !input lights
-                      data:
-                        brightness_step_pct: "{{ (brightness_step | int) * -1 }}"
-                    - delay:
-                        milliseconds: "{{ step_interval_ms | int }}"
+          - if:
+              - "{{ control_mode == 'single' }}"
+            then:
+              - repeat:
+                  count: "{{ max_steps | int }}"
+                  sequence:
+                    - if:
+                        - condition: template
+                          value_template: >
+                            {{ is_state(color_light, 'on') }}
+                      then:
+                        - action: light.turn_on
+                          target: !input lights
+                          data:
+                            brightness_step_pct: "{{ (brightness_step | int) * -1 }}"
+                        - delay:
+                            milliseconds: "{{ step_interval_ms | int }}"
+            else:
+              - if:
+                  - "{{ active_light | length == 0 }}"
+                then:
+                  - stop: "W trybie kilku świateł wskaż źródła światła"
+                else:
+                  - repeat:
+                      count: "{{ max_steps | int }}"
+                      sequence:
+                        - if:
+                            - condition: template
+                              value_template: >
+                                {{ is_state(active_light, 'on') }}
+                          then:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ active_light }}"
+                              data:
+                                brightness_step_pct: "{{ (brightness_step | int) * -1 }}"
+                            - delay:
+                                milliseconds: "{{ step_interval_ms | int }}"
 
       - conditions:
           - condition: trigger
@@ -207,7 +415,14 @@ actions:
 
       - conditions:
           - condition: trigger
+            id: arrow_release
+        sequence:
+          - stop: "Puszczenie strzałki kończy zmianę barwy"
+
+      - conditions:
+          - condition: trigger
             id: color_right
+          - "{{ control_mode == 'single' }}"
         sequence:
           - if:
               - condition: state
@@ -284,6 +499,7 @@ actions:
       - conditions:
           - condition: trigger
             id: color_left
+          - "{{ control_mode == 'single' }}"
         sequence:
           - if:
               - condition: state
@@ -352,3 +568,239 @@ actions:
                   entity_id: !input left_color_index
                 data:
                   value: "{{ (color_index | int(0) + 1) % 6 }}"
+
+      - conditions:
+          - condition: trigger
+            id: color_right
+          - "{{ control_mode == 'multi' }}"
+        sequence:
+          - variables:
+              picked_index: >
+                {%- set src = light_sources if (light_sources is iterable and light_sources is not string) else ([light_sources] if light_sources else []) -%}
+                {%- set n = src | length -%}
+                {%- if n == 0 -%}
+                -1
+                {%- else -%}
+                {{ (states(active_light_index_entity) | int(0) + 1) % n }}
+                {%- endif -%}
+          - if:
+              - "{{ picked_index | int(-1) < 0 }}"
+            then:
+              - stop: "W trybie kilku świateł wskaż źródła światła"
+            else:
+              - variables:
+                  picked_light: >
+                    {%- set src = light_sources if (light_sources is iterable and light_sources is not string) else ([light_sources] if light_sources else []) -%}
+                    {{- src[picked_index | int(0)] -}}
+              - action: input_number.set_value
+                target:
+                  entity_id: "{{ active_light_index_entity }}"
+                data:
+                  value: "{{ picked_index | int(0) }}"
+              - action: scene.create
+                data:
+                  scene_id: "{{ blink_scene_id }}"
+                  snapshot_entities:
+                    - "{{ picked_light }}"
+              - if:
+                  - "{{ is_state(picked_light, 'on') }}"
+                then:
+                  - action: light.turn_on
+                    target:
+                      entity_id: "{{ picked_light }}"
+                    data:
+                      brightness_step_pct: -20
+                      transition: 0
+                else:
+                  - action: light.turn_on
+                    target:
+                      entity_id: "{{ picked_light }}"
+                    data:
+                      brightness_pct: 20
+                      transition: 0
+              - delay:
+                  milliseconds: "{{ blink_ms | int(200) }}"
+              - action: scene.turn_on
+                target:
+                  entity_id: "{{ 'scene.' ~ blink_scene_id }}"
+                data:
+                  transition: 0
+              - action: scene.delete
+                target:
+                  entity_id: "{{ 'scene.' ~ blink_scene_id }}"
+
+      - conditions:
+          - condition: trigger
+            id: color_left
+          - "{{ control_mode == 'multi' }}"
+        sequence:
+          - variables:
+              picked_index: >
+                {%- set src = light_sources if (light_sources is iterable and light_sources is not string) else ([light_sources] if light_sources else []) -%}
+                {%- set n = src | length -%}
+                {%- if n == 0 -%}
+                -1
+                {%- else -%}
+                {{ (states(active_light_index_entity) | int(0) - 1) % n }}
+                {%- endif -%}
+          - if:
+              - "{{ picked_index | int(-1) < 0 }}"
+            then:
+              - stop: "W trybie kilku świateł wskaż źródła światła"
+            else:
+              - variables:
+                  picked_light: >
+                    {%- set src = light_sources if (light_sources is iterable and light_sources is not string) else ([light_sources] if light_sources else []) -%}
+                    {{- src[picked_index | int(0)] -}}
+              - action: input_number.set_value
+                target:
+                  entity_id: "{{ active_light_index_entity }}"
+                data:
+                  value: "{{ picked_index | int(0) }}"
+              - action: scene.create
+                data:
+                  scene_id: "{{ blink_scene_id }}"
+                  snapshot_entities:
+                    - "{{ picked_light }}"
+              - if:
+                  - "{{ is_state(picked_light, 'on') }}"
+                then:
+                  - action: light.turn_on
+                    target:
+                      entity_id: "{{ picked_light }}"
+                    data:
+                      brightness_step_pct: -20
+                      transition: 0
+                else:
+                  - action: light.turn_on
+                    target:
+                      entity_id: "{{ picked_light }}"
+                    data:
+                      brightness_pct: 20
+                      transition: 0
+              - delay:
+                  milliseconds: "{{ blink_ms | int(200) }}"
+              - action: scene.turn_on
+                target:
+                  entity_id: "{{ 'scene.' ~ blink_scene_id }}"
+                data:
+                  transition: 0
+              - action: scene.delete
+                target:
+                  entity_id: "{{ 'scene.' ~ blink_scene_id }}"
+
+      - conditions:
+          - condition: trigger
+            id: hold_left
+        sequence:
+          - if:
+              - "{{ active_light | length == 0 }}"
+            then:
+              - stop: "W trybie kilku świateł wskaż źródła światła"
+            else:
+              - if:
+                  - "{{ is_state(active_light, 'on') }}"
+                then:
+                  - repeat:
+                      count: "{{ max_color_steps | int }}"
+                      sequence:
+                        - variables:
+                            palette_size: >
+                              {%- set cap = state_attr(left_color_index_entity, 'max') | float(5) | int -%}
+                              {{- 9 if cap >= 8 else 6 -}}
+                        - variables:
+                            color_index: "{{ states(left_color_index_entity) | int(0) % (palette_size | int(6)) }}"
+                        - variables:
+                            hue: "{{ [240, 120, 60, 280, 180, 300, 30, 330, 90][color_index | int(0)] }}"
+                            sat: "{{ [100, 100, 100, 100, 100, 100, 100, 75, 100][color_index | int(0)] }}"
+                        - action: light.turn_on
+                          target:
+                            entity_id: "{{ active_light }}"
+                          data:
+                            hs_color:
+                              - "{{ hue | int }}"
+                              - "{{ sat | int }}"
+                        - action: input_number.set_value
+                          target:
+                            entity_id: "{{ left_color_index_entity }}"
+                          data:
+                            value: "{{ (color_index | int(0) + 1) % (palette_size | int(6)) }}"
+                        - delay:
+                            milliseconds: "{{ color_hold_ms | int(700) }}"
+                else:
+                  - stop: "Barwa zmienia się tylko przy włączonym źródle"
+
+      - conditions:
+          - condition: trigger
+            id: hold_right
+        sequence:
+          - if:
+              - "{{ active_light | length == 0 }}"
+            then:
+              - stop: "W trybie kilku świateł wskaż źródła światła"
+            else:
+              - if:
+                  - "{{ is_state(active_light, 'on') }}"
+                then:
+                  - variables:
+                      fav_profile: >
+                        {%- set modes = state_attr(active_light, 'supported_color_modes') or [] -%}
+                        {%- set has_ct = 'color_temp' in modes -%}
+                        {%- set has_color = 'hs' in modes or 'xy' in modes or 'rgb' in modes or 'rgbw' in modes or 'rgbww' in modes -%}
+                        {%- if has_ct and has_color -%}both
+                        {%- elif has_ct -%}ct
+                        {%- else -%}hs
+                        {%- endif -%}
+                      fav_start: >
+                        {%- set modes = state_attr(active_light, 'supported_color_modes') or [] -%}
+                        {%- set has_ct = 'color_temp' in modes -%}
+                        {%- set has_color = 'hs' in modes or 'xy' in modes or 'rgb' in modes or 'rgbw' in modes or 'rgbww' in modes -%}
+                        {%- set mode = state_attr(active_light, 'color_mode') -%}
+                        {%- set hs = state_attr(active_light, 'hs_color') -%}
+                        {%- set kelvin = state_attr(active_light, 'color_temp_kelvin') | float(0) -%}
+                        {%- set hue = hs[0] | float(-1) if hs else -1 -%}
+                        {%- set sat = hs[1] | float(0) if hs else 0 -%}
+                        {%- set is_red = mode == 'hs' and sat > 50 and (hue <= 15 or hue >= 345) -%}
+                        {%- if has_ct and has_color -%}
+                        {%- if is_red -%}0
+                        {%- elif mode == 'color_temp' and 0 < kelvin < 3200 -%}1
+                        {%- elif mode == 'color_temp' and kelvin >= 3200 -%}2
+                        {%- else -%}0
+                        {%- endif -%}
+                        {%- elif has_ct -%}
+                        {%- if 0 < kelvin < 3200 -%}0
+                        {%- elif 3200 <= kelvin < 4500 -%}1
+                        {%- else -%}2
+                        {%- endif -%}
+                        {%- else -%}
+                        {%- if is_red -%}0
+                        {%- elif 20 <= hue <= 55 and 15 <= sat <= 80 -%}1
+                        {%- elif mode == 'hs' and sat < 25 -%}2
+                        {%- else -%}0
+                        {%- endif -%}
+                        {%- endif -%}
+                  - repeat:
+                      count: "{{ max_color_steps | int }}"
+                      sequence:
+                        - variables:
+                            fav_step: "{{ (fav_start | int(0) + repeat.index) % 3 }}"
+                        - if:
+                            - "{{ (fav_profile | trim == 'ct') or (fav_profile | trim == 'both' and (fav_step | int(0)) != 0) }}"
+                          then:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ active_light }}"
+                              data:
+                                color_temp_kelvin: "{{ ([2600, 3800, 5000] if fav_profile | trim == 'ct' else [0, 2600, 3800])[fav_step | int(0)] }}"
+                          else:
+                            - action: light.turn_on
+                              target:
+                                entity_id: "{{ active_light }}"
+                              data:
+                                hs_color:
+                                  - "{{ [0, 32, 40][fav_step | int(0)] }}"
+                                  - "{{ [100, 50, 12][fav_step | int(0)] }}"
+                        - delay:
+                            milliseconds: "{{ color_hold_ms | int(700) }}"
+                else:
+                  - stop: "Barwa zmienia się tylko przy włączonym źródle"
